@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Run under bash when "zsh devnode" or "sh devnode" starts the file.
+# On macOS, sh is bash in POSIX mode. That mode has no process substitution.
+case "${BASH_VERSION:-none}:${SHELLOPTS:-}" in
+  none:* | *:*posix*) exec env -u SHELLOPTS bash "$0" "$@" ;;
+esac
+set -euo pipefail
+
+# Resolve symlinks in a loop. Old macOS has no readlink -f.
+source_path="${BASH_SOURCE[0]}"
+while [ -L "$source_path" ]; do
+  link_dir="$(cd -P "$(dirname "$source_path")" && pwd)"
+  source_path="$(readlink "$source_path")"
+  case "$source_path" in
+    /*) ;;
+    *) source_path="$link_dir/$source_path" ;;
+  esac
+done
+DEVNODE_ROOT="$(cd -P "$(dirname "$source_path")" && pwd)"
+export DEVNODE_ROOT
+
+for lib_file in "$DEVNODE_ROOT"/lib/*.sh; do
+  # shellcheck source=/dev/null
+  . "$lib_file"
+done
+# shellcheck source=/dev/null
+. "$DEVNODE_ROOT/remote/lib/lock.sh"
+
+usage() {
+  cat <<USAGE
+Usage: devnode [--output json|text] <command> [flags]
+
+Commands:
+  prepare   create the VM and install the tools
+  clone     clone the repo on the VM
+            (the clone lives in $DEVNODE_SOURCE_DIR on the VM)
+  build     build the images from the clone
+  deploy    install or upgrade Rancher
+  apply     run the four steps
+  destroy   delete the environment
+  status    show the state of the environment
+  list      list the environments
+  ssh       open a shell on the VM
+  help      show this text
+
+Run 'devnode <command> --help' for the flags of a command.
+USAGE
+}
+
+DEVNODE_OUTPUT="text"
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    # The rest belongs to a remote command (devnode ssh -- cmd --output x).
+    --)
+      args+=("$@")
+      break
+      ;;
+    --output)
+      [ $# -ge 2 ] || die missing_value "--output needs a value (json or text)"
+      DEVNODE_OUTPUT="$2"
+      shift 2
+      ;;
+    --output=*)
+      DEVNODE_OUTPUT="${1#--output=}"
+      shift
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+case "$DEVNODE_OUTPUT" in
+  json | text) ;;
+  *) DEVNODE_OUTPUT="text"; die invalid_output "--output must be json or text" ;;
+esac
+export DEVNODE_OUTPUT
+
+set -- ${args[@]+"${args[@]}"}
+
+if [ $# -eq 0 ]; then
+  usage >&2
+  exit 1
+fi
+
+command="$1"
+shift
+case "$command" in
+  help | -h | --help)
+    usage
+    ;;
+  prepare | clone | build | deploy | apply | destroy | status | list | ssh)
+    # Stop at "--". The rest belongs to a remote command.
+    for arg in "$@"; do
+      case "$arg" in
+        --) break ;;
+        -h | --help)
+          command_usage "$command"
+          exit 0
+          ;;
+      esac
+    done
+    envfile_load
+    # The commands that take long print their run time. command_exit does the same after the lock.
+    case "$command" in
+      prepare | clone | build | deploy | apply | destroy)
+        trap elapsed_footer EXIT
+        ;;
+    esac
+    if ! declare -F "cmd_$command" >/dev/null; then
+      die not_implemented "command '$command' is not implemented"
+    fi
+    "cmd_$command" "$@"
+    ;;
+  plan)
+    die unknown_command "unknown command 'plan'. Use 'devnode apply --dry-run' to preview."
+    ;;
+  *)
+    die unknown_command "unknown command '$command'"
+    ;;
+esac

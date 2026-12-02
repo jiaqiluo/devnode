@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Test stub for helm. Append a marker line and one argument for each line to $STUB_LOG.
+# Exit with $STUB_HELM_STATUS.
+set -euo pipefail
+
+{
+  echo "CALL helm"
+  printf '%s\n' "$@"
+} >>"${STUB_LOG:?}"
+exit "${STUB_HELM_STATUS:-0}"

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Test stub for docker. Append the arguments, one line for each call, to $STUB_LOG.
+# Copy stdin of "docker login" to $STUB_LOG.stdin.
+set -euo pipefail
+
+echo "$*" >>"${STUB_LOG:?}"
+if [ "${1:-}" = login ]; then
+  cat >"$STUB_LOG.stdin"
+fi

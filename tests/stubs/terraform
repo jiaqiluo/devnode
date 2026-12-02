@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Test stub for terraform. Log the arguments and the names (never the values)
+# of the TF_VAR_* variables to $STUB_LOG.
+set -euo pipefail
+
+{
+  echo "terraform $*"
+  echo "TF_DATA_DIR=${TF_DATA_DIR:-}"
+  env | grep '^TF_VAR_' | cut -d= -f1 | sort | sed 's/^/var /' || true
+} >>"${STUB_LOG:?}"
+
+sub=""
+for arg in "$@"; do
+  case "$arg" in
+    -chdir=*) ;;
+    *)
+      sub="$arg"
+      break
+      ;;
+  esac
+done
+
+for arg in "$@"; do
+  case "$arg" in
+    -out=*) : >"${arg#-out=}" ;;
+    -json)
+      if [ "$sub" = show ]; then
+        if [ -n "${STUB_SHOW_JSON:-}" ]; then
+          echo "$STUB_SHOW_JSON"
+        else
+          echo '{"resource_changes":[]}'
+        fi
+      fi
+      ;;
+  esac
+done
+
+[ "${STUB_FAIL:-}" != "$sub" ] || exit 1
+
+case "$sub" in
+  init)
+    mkdir -p "${TF_DATA_DIR:?}"
+    [ -z "${STUB_FAIL_INIT:-}" ] || exit 1
+    ;;
+  apply)
+    [ -z "${STUB_APPLY_STARTED:-}" ] || : >"$STUB_APPLY_STARTED"
+    [ -z "${STUB_APPLY_SLEEP:-}" ] || sleep "$STUB_APPLY_SLEEP"
+    echo '{"version":4,"resources":[{"type":"digitalocean_droplet","name":"vm"}],"outputs":{"ip":{"value":"203.0.113.7"},"registry_host":{"value":"abc123.example.com"},"ssh_user":{"value":"root"},"vm_id":{"value":"vm-1"}}}' \
+      >"$(dirname "${TF_DATA_DIR:?}")/terraform.tfstate"
+    ;;
+  output)
+    case "${*: -1}" in
+      ip) value="203.0.113.7" ;;
+      registry_host) value="abc123.example.com" ;;
+      vm_id) value="vm-1" ;;
+      *) exit 1 ;;
+    esac
+    case " $* " in
+      *" -json "*) printf '"%s"\n' "$value" ;;
+      *) echo "$value" ;;
+    esac
+    ;;
+esac

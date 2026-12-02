@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Test stub for rancher-deployer. Append a marker line and one argument for each line to $STUB_LOG.
+set -euo pipefail
+
+{
+  echo "CALL rancher-deployer"
+  printf '%s\n' "$@"
+} >>"${STUB_LOG:?}"

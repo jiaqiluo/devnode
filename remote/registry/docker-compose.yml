@@ -1,0 +1,20 @@
+# bootstrap.sh exports the DEVNODE_* values from lib/config.sh.
+services:
+  registry:
+    restart: always
+    image: ${DEVNODE_REGISTRY_IMAGE}
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - /var/lib/devnode/registry:/var/lib/registry
+
+  nginx:
+    restart: always
+    image: ${DEVNODE_NGINX_IMAGE}
+    ports:
+      - "${DEVNODE_REGISTRY_PORT}:443"
+    volumes:
+      - ${DEVNODE_NGINX_CONF}:/etc/nginx/conf.d/default.conf:ro
+      - /etc/nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - registry

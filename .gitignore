@@ -28,3 +28,7 @@ Temporary Items
 
 # IDE files
 .idea
+
+# Terraform
+.terraform/
+*.tfstate*

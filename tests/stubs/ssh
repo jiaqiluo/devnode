@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Test stub for ssh. Append the arguments, one for each line, to $STUB_LOG.
+# Append standard input to $STUB_LOG.stdin when it is not a terminal.
+# An argument that holds tar -xzf, clone.sh, build.sh, deploy.sh, or rev-parse
+# selects the key UPLOAD, CLONE, BUILD, DEPLOY, or HEAD. Then:
+# - print $STUB_SSH_<key> on stdout (UPLOAD has none),
+# - exit with $STUB_SSH_STATUS (default 1) when $STUB_SSH_FAIL is <key>,
+# - do the same for <key>_RUN, but only when no argument holds --dry-run.
+set -euo pipefail
+
+printf '%s\n' "$@" >>"${STUB_LOG:?}"
+[ -t 0 ] || cat >>"$STUB_LOG.stdin"
+
+key=""
+dry_run=0
+for arg in "$@"; do
+  case "$arg" in
+    *"tar -xzf"*) key=UPLOAD ;;
+    *clone.sh*) key=CLONE ;;
+    *build.sh*) key=BUILD ;;
+    *deploy.sh*) key=DEPLOY ;;
+    *rev-parse*) key=HEAD ;;
+  esac
+  case "$arg" in
+    *--dry-run*) dry_run=1 ;;
+  esac
+done
+
+[ -n "$key" ] || exit 0
+var="STUB_SSH_$key"
+[ -z "${!var:-}" ] || printf '%s\n' "${!var}"
+[ "${STUB_SSH_FAIL:-}" != "$key" ] || exit "${STUB_SSH_STATUS:-1}"
+[ "$dry_run" = 1 ] || [ "${STUB_SSH_FAIL:-}" != "${key}_RUN" ] || exit "${STUB_SSH_STATUS:-1}"
+exit 0
